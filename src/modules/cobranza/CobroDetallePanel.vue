@@ -24,7 +24,9 @@ import {
   CLASE_PAGO,
   LABEL_ESTADO_BOLETA,
   LABEL_EVENTO_COBRO,
+  conceptoDeCobro,
   fechaEmisionDe,
+  itemsDeCobro,
   mesDeCobro,
   numeroCobro,
 } from './types'
@@ -59,6 +61,8 @@ const abierto = computed({
 
 const { cobro, loading, error } = useCobro(idVisible)
 
+const items = computed(() => (cobro.value ? itemsDeCobro(cobro.value) : []))
+
 const origenTexto = computed(() => {
   const c = cobro.value
   if (!c) return ''
@@ -92,7 +96,7 @@ const origenTexto = computed(() => {
 
     <template v-else-if="cobro">
       <h2 class="text-2xl font-semibold tracking-tight">
-        {{ cobro.concepto || `Cobro N°${numeroCobro(cobro)}` }}
+        {{ conceptoDeCobro(cobro) || `Cobro N°${numeroCobro(cobro)}` }}
       </h2>
 
       <dl class="mt-6 flex flex-col">
@@ -128,6 +132,25 @@ const origenTexto = computed(() => {
           {{ origenTexto }}
         </DetalleCampo>
       </dl>
+
+      <section v-if="items.length" class="mt-8">
+        <h3 class="text-base font-semibold">Ítems</h3>
+        <ul class="mt-2 flex flex-col divide-y divide-border">
+          <li
+            v-for="(it, i) in items"
+            :key="i"
+            class="flex items-start justify-between gap-3 py-2.5 text-sm first:pt-0 last:pb-0"
+          >
+            <div class="min-w-0">
+              <p class="font-medium">{{ it.item }}</p>
+              <p v-if="it.descripcion" class="whitespace-pre-line text-foreground-soft">
+                {{ it.descripcion }}
+              </p>
+            </div>
+            <span class="shrink-0 font-mono tabular-nums">{{ formatoCLP(it.precio) }}</span>
+          </li>
+        </ul>
+      </section>
 
       <section v-if="cobro.notas" class="mt-8">
         <h3 class="text-base font-semibold">Notas</h3>

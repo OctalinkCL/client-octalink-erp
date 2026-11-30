@@ -27,6 +27,7 @@ import {
   CLASE_PAGO,
   ESTADOS_PAGO,
   LABEL_ESTADO_BOLETA,
+  conceptoDeCobro,
   esProgramado,
   numeroCobro,
   type Cobro,
@@ -172,7 +173,7 @@ async function borrar(c: Cobro) {
             </span>
             <span class="group-hover:underline">{{ c.cliente_nombre }}</span>
           </TableCell>
-          <TableCell class="max-w-[24ch] truncate">{{ c.concepto }}</TableCell>
+          <TableCell class="max-w-[24ch] truncate">{{ conceptoDeCobro(c) }}</TableCell>
           <TableCell class="text-right font-mono font-normal text-xs">{{ formatoCLP(c.monto) }}</TableCell>
           <TableCell>
             <Select v-if="enEdicion(c)" :model-value="c.estado_pago" @update:model-value="(v) => onPago(c, v)">
