@@ -1,5 +1,8 @@
 import type { Timestamp } from 'firebase/firestore'
 import { fechaISO, mesCicloActual } from '@/lib/formato'
+import { itemVacio, resumenItems, type ItemDetalle } from '@/lib/items'
+
+export type ItemCobro = ItemDetalle
 
 export const ESTADOS_PAGO = ['pendiente', 'enviado', 'pagado'] as const
 export type EstadoPago = (typeof ESTADOS_PAGO)[number]
@@ -42,6 +45,9 @@ export interface Cobro {
   // 'YYYY-MM' mes al que pertenece el cobro (filtro de Cobranza). En los de
   // suscripción es además el mes de la grilla. Docs antiguos pueden tenerlo ''.
   mes_ciclo: string
+  // Detalle desglosado (opcional en docs antiguos: ver itemsDeCobro()).
+  items?: ItemCobro[]
+  // Resumen en una línea (derivado de `items` al guardar) + total calculado.
   concepto: string
   monto: number
   // 'YYYY-MM-DD' fecha del documento, editable (por defecto el día en que se
@@ -67,8 +73,10 @@ export interface Cobro {
 /** Lo que edita el formulario de cobro directo. El número y el historial los pone el sistema. */
 export type CobroInput = Omit<
   Cobro,
-  'id' | 'numero' | 'fecha_pago' | 'historial' | 'creado_en' | 'actualizado_en'
->
+  'id' | 'numero' | 'fecha_pago' | 'historial' | 'creado_en' | 'actualizado_en' | 'items'
+> & {
+  items: ItemCobro[]
+}
 
 export function cobroInputVacio(): CobroInput {
   return {
@@ -81,6 +89,7 @@ export function cobroInputVacio(): CobroInput {
     cotizacion_numero: null,
     suscripcion_id: '',
     mes_ciclo: mesCicloActual(),
+    items: [itemVacio()],
     concepto: '',
     monto: 0,
     fecha_emision: fechaISO(),
@@ -117,6 +126,21 @@ export function fechaEmisionDe(c: Pick<Cobro, 'fecha_emision' | 'creado_en'>): s
 /** Mes 'YYYY-MM' del cobro; para docs antiguos sin mes, el de la fecha de emisión. */
 export function mesDeCobro(c: Pick<Cobro, 'mes_ciclo' | 'fecha_emision' | 'creado_en'>): string {
   return c.mes_ciclo || fechaEmisionDe(c).slice(0, 7)
+}
+
+/** Ítems del cobro; para docs antiguos sin `items`, arma uno desde concepto y monto. */
+export function itemsDeCobro(c: Pick<Cobro, 'items' | 'concepto' | 'monto'>): ItemCobro[] {
+  if (c.items?.length) return c.items.map((i) => ({ ...i }))
+  if (c.concepto || c.monto) {
+    return [{ item: c.concepto || '', descripcion: '', precio: c.monto || 0 }]
+  }
+  return [itemVacio()]
+}
+
+/** Resumen en una línea para tablas, paneles y correos. */
+export function conceptoDeCobro(c: Pick<Cobro, 'items' | 'concepto'>): string {
+  if (c.concepto) return c.concepto
+  return c.items?.length ? resumenItems(c.items) : ''
 }
 
 /** Colores de badge por estado (Cobranza y detalle del cobro). */

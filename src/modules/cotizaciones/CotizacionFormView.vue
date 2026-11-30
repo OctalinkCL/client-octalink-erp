@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { PencilIcon, PlusIcon, Trash2Icon } from '@lucide/vue'
+import { PencilIcon } from '@lucide/vue'
+import ItemsDetalle from '@/components/ItemsDetalle.vue'
 import Loading from '@/components/Loading.vue'
 import { useBreadcrumb } from '@/composables/useBreadcrumb'
 import { useModoFicha } from '@/composables/useModoFicha'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { formatoCLP } from '@/lib/formato'
+import { normalizarItems } from '@/lib/items'
 import ClienteFormDialog from '@/modules/clientes/ClienteFormDialog.vue'
 import { useClientes } from '@/modules/clientes/useClientes'
 import type { ClienteInput } from '@/modules/clientes/types'
@@ -159,15 +160,6 @@ function seleccionarCliente(clienteId: string) {
   form.cliente_nombre = c?.nombre ?? ''
 }
 
-function agregarItem() {
-  form.items.push(itemVacio())
-}
-
-function quitarItem(idx: number) {
-  form.items.splice(idx, 1)
-  if (!form.items.length) form.items.push(itemVacio())
-}
-
 async function onGuardarCliente(input: ClienteInput) {
   guardandoCliente.value = true
   try {
@@ -195,13 +187,7 @@ async function guardar() {
 
   const payload: CotizacionInput = {
     ...form,
-    items: form.items
-      .filter((i) => i.item.trim())
-      .map((i) => ({
-        item: i.item.trim(),
-        descripcion: i.descripcion.trim(),
-        precio: Math.max(0, Math.trunc(Number(i.precio) || 0)),
-      })),
+    items: normalizarItems(form.items),
   }
 
   guardando.value = true
@@ -255,23 +241,7 @@ async function guardar() {
           <p class="text-sm font-medium">{{ form.cliente_nombre }}</p>
         </section>
 
-        <section class="grid gap-3 rounded-lg border p-5">
-          <h2 class="text-sm font-semibold">Ítems</h2>
-          <div v-for="(it, idx) in form.items" :key="idx"
-            class="flex items-start justify-between gap-4 border-b pb-3 last:border-b-0 last:pb-0">
-            <div class="min-w-0">
-              <p class="text-sm font-medium">{{ it.item }}</p>
-              <p v-if="it.descripcion" class="whitespace-pre-line text-sm text-muted-foreground">
-                {{ it.descripcion }}
-              </p>
-            </div>
-            <p class="shrink-0 font-mono text-sm">{{ formatoCLP(it.precio) }}</p>
-          </div>
-          <div class="flex justify-end border-t pt-3 text-sm">
-            <span class="text-muted-foreground">Total&nbsp;</span>
-            <span class="font-mono font-semibold">{{ formatoCLP(total) }}</span>
-          </div>
-        </section>
+        <ItemsDetalle v-model="form.items" :editando="false" />
 
         <section v-if="form.notas" class="grid gap-2 rounded-lg border p-5">
           <h2 class="text-sm font-semibold">Notas internas</h2>
@@ -296,39 +266,7 @@ async function guardar() {
           </div>
         </section>
 
-        <section class="grid gap-3 rounded-lg border p-5">
-          <h2 class="text-sm font-semibold">Ítems</h2>
-
-          <!-- Cabecera de columnas (desktop) -->
-          <div class="hidden grid-cols-[1fr_1.4fr_9rem_2rem] gap-2 px-1 text-xs text-muted-foreground sm:grid">
-            <span>Ítem</span>
-            <span>Descripción</span>
-            <span class="text-right">Precio (CLP)</span>
-            <span />
-          </div>
-
-          <div v-for="(it, idx) in form.items" :key="idx"
-            class="grid gap-2 border-b pb-3 last:border-b-0 sm:grid-cols-[1fr_1.4fr_9rem_2rem] sm:items-center sm:border-0 sm:pb-0">
-            <Input v-model="it.item" placeholder="Ítem" />
-            <Input v-model="it.descripcion" placeholder="Descripción (opcional)" />
-            <Input v-model.number="it.precio" type="number" min="0" step="1" placeholder="0"
-              class="text-right font-mono" />
-            <Button type="button" variant="ghost" size="icon-sm" class="justify-self-end text-muted-foreground hover:text-destructive"
-              title="Quitar ítem" aria-label="Quitar ítem" @click="quitarItem(idx)">
-              <Trash2Icon />
-            </Button>
-          </div>
-
-          <div class="flex items-center justify-between border-t pt-3">
-            <Button type="button" variant="ghost" size="sm" @click="agregarItem">
-              <PlusIcon /> Agregar ítem
-            </Button>
-            <p class="text-sm">
-              <span class="text-muted-foreground">Total </span>
-              <span class="font-mono font-semibold">{{ formatoCLP(total) }}</span>
-            </p>
-          </div>
-        </section>
+        <ItemsDetalle v-model="form.items" :editando="true" />
 
         <section class="grid gap-1.5">
           <Label for="notas">Notas internas</Label>

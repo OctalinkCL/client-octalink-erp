@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FileTextIcon, PencilIcon, SendIcon } from '@lucide/vue'
+import ItemsDetalle from '@/components/ItemsDetalle.vue'
 import Loading from '@/components/Loading.vue'
 import { useBreadcrumb } from '@/composables/useBreadcrumb'
 import { useModoFicha } from '@/composables/useModoFicha'
@@ -18,6 +19,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { fechaCorta, fechaISO, formatoCLP, mesCicloLegible } from '@/lib/formato'
+import { calcularTotalItems, normalizarItems, resumenItems } from '@/lib/items'
 import ClienteFormDialog from '@/modules/clientes/ClienteFormDialog.vue'
 import { useClientes } from '@/modules/clientes/useClientes'
 import type { ClienteInput } from '@/modules/clientes/types'
@@ -30,7 +32,9 @@ import {
   LABEL_ESTADO_BOLETA,
   LABEL_EVENTO_COBRO,
   cobroInputVacio,
+  conceptoDeCobro,
   fechaEmisionDe,
+  itemsDeCobro,
   mesDeCobro,
   numeroCobro,
   type CobroInput,
@@ -74,9 +78,12 @@ const error = ref('')
 
 const { editando, empezarEdicion, cancelarEdicion: restaurarDatos } = useModoFicha(
   form,
-  ['cliente_id', 'cliente_nombre', 'concepto', 'monto', 'mes_ciclo', 'fecha_emision', 'fecha_cobro', 'notas'],
+  ['cliente_id', 'cliente_nombre', 'items', 'mes_ciclo', 'fecha_emision', 'fecha_cobro', 'notas'],
   !esEdicion.value,
 )
+
+const total = computed(() => calcularTotalItems(form.items))
+const itemsConNombre = computed(() => form.items.filter((i) => i.item.trim()).length)
 
 const yaEnviado = computed(() =>
   historial.value.some((h) => h.tipo === 'enviado' || h.tipo === 'reenviado'),
@@ -117,7 +124,8 @@ onMounted(async () => {
         cotizacion_numero: c.cotizacion_numero,
         suscripcion_id: c.suscripcion_id,
         mes_ciclo: mesDeCobro(c),
-        concepto: c.concepto,
+        items: itemsDeCobro(c),
+        concepto: conceptoDeCobro(c),
         monto: c.monto,
         fecha_emision: fechaEmisionDe(c),
         fecha_cobro: c.fecha_cobro ?? '',
@@ -178,8 +186,8 @@ async function guardar() {
     error.value = 'Selecciona un cliente.'
     return
   }
-  if (!form.concepto.trim()) {
-    error.value = 'Escribe un concepto.'
+  if (!form.items.some((i) => i.item.trim())) {
+    error.value = 'Agrega al menos un ítem con nombre.'
     return
   }
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(form.mes_ciclo)) {
@@ -204,17 +212,21 @@ async function guardar() {
     }
   }
 
-  form.concepto = form.concepto.trim()
-  form.monto = Math.max(0, Math.trunc(Number(form.monto) || 0))
+  const items = normalizarItems(form.items)
+  const concepto = resumenItems(items)
+  const monto = calcularTotalItems(items)
   form.url_boleta = form.url_boleta.trim()
   form.notas = form.notas.trim()
-  const payload: CobroInput = { ...form }
+  const payload: CobroInput = { ...form, items, concepto, monto }
 
   guardando.value = true
   try {
     if (esEdicion.value) {
       // El estado ya se guardó al cambiarlo; aquí van los datos.
       await actualizar(id.value, payload)
+      form.items = items.map((i) => ({ ...i }))
+      form.concepto = concepto
+      form.monto = monto
       editando.value = false
     } else {
       const res = await crear(payload)
@@ -358,16 +370,11 @@ async function enviarCorreo() {
       <!-- Columna principal: ficha (lectura) -->
       <div v-if="!editando" class="flex flex-col gap-6">
         <section class="grid gap-4 rounded-lg border p-5">
-          <h2 class="text-sm font-semibold">Qué se cobra</h2>
-          <dl class="grid gap-4 sm:grid-cols-[8rem_1fr]">
-            <dt class="text-sm text-muted-foreground">Cliente</dt>
-            <dd class="text-sm font-medium">{{ form.cliente_nombre }}</dd>
-            <dt class="text-sm text-muted-foreground">Concepto</dt>
-            <dd class="whitespace-pre-line text-sm">{{ form.concepto }}</dd>
-            <dt class="text-sm text-muted-foreground">Monto</dt>
-            <dd class="font-mono text-sm">{{ formatoCLP(form.monto) }}</dd>
-          </dl>
+          <h2 class="text-sm font-semibold">Cliente</h2>
+          <p class="text-sm font-medium">{{ form.cliente_nombre }}</p>
         </section>
+
+        <ItemsDetalle v-model="form.items" :editando="false" />
 
         <section class="grid gap-4 rounded-lg border p-5">
           <h2 class="text-sm font-semibold">Fechas</h2>
@@ -396,10 +403,9 @@ async function enviarCorreo() {
       <!-- Columna principal: edición de datos -->
       <div v-else class="flex flex-col gap-6">
         <section class="grid gap-4 rounded-lg border p-5">
-          <h2 class="text-sm font-semibold">Qué se cobra</h2>
+          <h2 class="text-sm font-semibold">Cliente</h2>
 
           <div class="grid gap-1.5">
-            <Label>Cliente</Label>
             <div class="flex gap-2">
               <Select :model-value="form.cliente_id" :disabled="form.origen === 'suscripcion'"
                 @update:model-value="(v) => seleccionarCliente(String(v))">
@@ -419,17 +425,9 @@ async function enviarCorreo() {
               Cobro de suscripción: el cliente no se puede cambiar.
             </span>
           </div>
-
-          <div class="grid gap-1.5">
-            <Label for="concepto">Concepto</Label>
-            <Textarea id="concepto" v-model="form.concepto" rows="2" placeholder="Qué se está cobrando" />
-          </div>
-
-          <div class="grid max-w-56 gap-1.5">
-            <Label for="monto">Monto (CLP)</Label>
-            <Input id="monto" v-model.number="form.monto" type="number" min="0" step="1" />
-          </div>
         </section>
+
+        <ItemsDetalle v-model="form.items" :editando="true" />
 
         <section class="grid gap-4 rounded-lg border p-5">
           <h2 class="text-sm font-semibold">Fechas</h2>
@@ -470,8 +468,11 @@ async function enviarCorreo() {
       <aside class="flex flex-col gap-6 lg:sticky lg:top-6">
         <div class="grid gap-4 rounded-lg border bg-muted/30 p-5">
           <div>
-            <p class="text-xs text-muted-foreground">Monto</p>
-            <p class="font-mono text-2xl font-semibold">{{ formatoCLP(form.monto) }}</p>
+            <p class="text-xs text-muted-foreground">Total</p>
+            <p class="font-mono text-2xl font-semibold">{{ formatoCLP(total) }}</p>
+            <p class="text-xs text-muted-foreground">
+              {{ itemsConNombre }} {{ itemsConNombre === 1 ? 'ítem' : 'ítems' }}
+            </p>
           </div>
 
           <div class="grid gap-1.5">

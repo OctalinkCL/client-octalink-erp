@@ -3,7 +3,15 @@ import { mesCicloActual } from '@/lib/formato'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import type { Ot } from '@/modules/ots/types'
 import type { Suscripcion } from '@/modules/suscripciones/types'
-import { mesDeCobro, type Cobro, type CobroInput, type EstadoBoleta, type EstadoPago, type FiltroPago } from './types'
+import {
+  conceptoDeCobro,
+  mesDeCobro,
+  type Cobro,
+  type CobroInput,
+  type EstadoBoleta,
+  type EstadoPago,
+  type FiltroPago,
+} from './types'
 import {
   actualizarCobro,
   cambiarEstadoBoleta,
@@ -62,9 +70,14 @@ export function useCobranza() {
     const q = busqueda.value.trim().toLowerCase()
     if (!q) return lista
     return lista.filter((c) =>
-      [String(c.numero), c.cliente_nombre, c.concepto, c.estado_pago, c.estado_boleta].some(
-        (v) => v.toLowerCase().includes(q),
-      ),
+      [
+        String(c.numero),
+        c.cliente_nombre,
+        conceptoDeCobro(c),
+        c.estado_pago,
+        c.estado_boleta,
+        ...(c.items ?? []).flatMap((i) => [i.item, i.descripcion]),
+      ].some((v) => v.toLowerCase().includes(q)),
     )
   })
 

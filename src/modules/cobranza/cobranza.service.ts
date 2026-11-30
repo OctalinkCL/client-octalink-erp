@@ -17,6 +17,8 @@ import {
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { fechaISO, mesCicloActual, mesCicloLegible } from '@/lib/formato'
+import { calcularTotalItems, resumenItems, type ItemDetalle } from '@/lib/items'
+import { obtenerCotizacion } from '@/modules/cotizaciones/cotizaciones.service'
 import type { Ot } from '@/modules/ots/types'
 import type { Suscripcion } from '@/modules/suscripciones/types'
 import type { Cobro, CobroInput, EstadoBoleta, EstadoPago, TipoEventoCobro } from './types'
@@ -127,6 +129,20 @@ export async function crearCobroDesdeOt(
   if (existente) {
     result = { id: existente.id, numero: existente.numero, yaExistia: true }
   } else {
+    let items: ItemDetalle[] = [
+      {
+        item: ot.descripcion || `OT N°${ot.numero}`,
+        descripcion: ot.cotizacion_numero ? `Cotización N°${ot.cotizacion_numero}` : '',
+        precio: ot.monto,
+      },
+    ]
+    if (ot.cotizacion_id) {
+      const cot = await obtenerCotizacion(ot.cotizacion_id)
+      if (cot && cot.items.length && calcularTotalItems(cot.items) === ot.monto) {
+        items = cot.items.map((i) => ({ ...i }))
+      }
+    }
+
     const input: CobroInput = {
       cliente_id: ot.cliente_id,
       cliente_nombre: ot.cliente_nombre,
@@ -137,7 +153,8 @@ export async function crearCobroDesdeOt(
       cotizacion_numero: ot.cotizacion_numero,
       suscripcion_id: '',
       mes_ciclo: mesCicloActual(),
-      concepto: ot.descripcion || `OT N°${ot.numero}`,
+      items,
+      concepto: resumenItems(items),
       monto: ot.monto,
       fecha_emision: fechaISO(),
       fecha_cobro: '',
@@ -157,6 +174,13 @@ export async function crearCobroDesdeOt(
 
 /** Datos del cobro mensual de una suscripción (sin número ni historial). */
 export function inputDesdeSuscripcion(s: Suscripcion, mesCiclo: string): CobroInput {
+  const items: ItemDetalle[] = [
+    {
+      item: s.descripcion || 'Suscripción',
+      descripcion: mesCicloLegible(mesCiclo),
+      precio: s.monto,
+    },
+  ]
   return {
     cliente_id: s.cliente_id,
     cliente_nombre: s.cliente_nombre,
@@ -167,7 +191,8 @@ export function inputDesdeSuscripcion(s: Suscripcion, mesCiclo: string): CobroIn
     cotizacion_numero: s.cotizacion_numero,
     suscripcion_id: s.id,
     mes_ciclo: mesCiclo,
-    concepto: `${s.descripcion || 'Suscripción'} — ${mesCicloLegible(mesCiclo)}`,
+    items,
+    concepto: resumenItems(items),
     monto: s.monto,
     fecha_emision: fechaISO(),
     fecha_cobro: '',

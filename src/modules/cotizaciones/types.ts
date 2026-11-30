@@ -1,13 +1,12 @@
 import type { Timestamp } from 'firebase/firestore'
+import { calcularTotalItems, itemVacio, type ItemDetalle } from '@/lib/items'
 
 export const ESTADOS_COTIZACION = ['pendiente', 'aceptada', 'rechazada'] as const
 export type EstadoCotizacion = (typeof ESTADOS_COTIZACION)[number]
 
-export interface ItemCotizacion {
-  item: string
-  descripcion: string
-  precio: number
-}
+export type ItemCotizacion = ItemDetalle
+
+export { itemVacio }
 
 export interface Cotizacion {
   id: string
@@ -32,9 +31,7 @@ export type CotizacionInput = Omit<
   'id' | 'numero' | 'total' | 'ot_generada' | 'fecha' | 'creado_en' | 'actualizado_en'
 >
 
-export function itemVacio(): ItemCotizacion {
-  return { item: '', descripcion: '', precio: 0 }
-}
+export const calcularTotal = calcularTotalItems
 
 export function cotizacionInputVacio(): CotizacionInput {
   return {
@@ -44,10 +41,6 @@ export function cotizacionInputVacio(): CotizacionInput {
     estado: 'pendiente',
     notas: '',
   }
-}
-
-export function calcularTotal(items: ItemCotizacion[]): number {
-  return items.reduce((acc, i) => acc + (Math.trunc(Number(i.precio)) || 0), 0)
 }
 
 /** Colores de badge por estado. */
